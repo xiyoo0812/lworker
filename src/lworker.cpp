@@ -5,35 +5,32 @@
 namespace lworker {
 
     static scheduler schedulor;
-    luakit::lua_table open_lworker(lua_State* L) {
+    int open_lworker(lua_State* L) {
         luakit::kit_state kit_state(L, true);
-        auto llworker = kit_state.new_table("worker");
+        auto llworker = kit_state.new_table();
         llworker.set_function("shutdown", []() { schedulor.shutdown(); });
+        llworker.set_function("thread_down", [](vstring name) { schedulor.thread_down(name); });
         llworker.set_function("update", [&](uint64_t clock_ms) { schedulor.update(clock_ms); });
         llworker.set_function("broadcast", [&](lua_State* L) { return schedulor.broadcast(L); });
         llworker.set_function("setup", [](lua_State* L, vstring ns) {
             schedulor.setup(L, ns);
             return 0;
         });
-        llworker.set_function("startup", [](lua_State* L, vstring name, vstring conf) {
+        llworker.set_function("thread_up", [](lua_State* L, vstring name, vstring conf) {
             environ_map args = lua_to_native<environ_map>(L, 3);
-            return schedulor.startup(name, args, conf);
-        });
-        llworker.set_function("stop", [](vstring name) {
-            schedulor.stop(name);
+            return schedulor.thread_up(name, args, conf);
         });
         llworker.set_function("call", [](lua_State* L, vstring name) {
             size_t data_len;
             uint8_t* data = schedulor.encode(L, data_len);
             return schedulor.call(L, name, data, data_len);
         });
-        return llworker;
+        return kit_state.register_lib("worker", llworker);
     }
 }
 
 extern "C" {
     LUALIB_API int luaopen_lworker(lua_State* L) {
-        auto llworker = lworker::open_lworker(L);
-        return llworker.push_stack();
+        return lworker::open_lworker(L);
     }
 }
